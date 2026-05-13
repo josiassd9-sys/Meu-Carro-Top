@@ -433,70 +433,60 @@ EXEMPLOS ESPERADOS:
   },
 
   // ==================== SEARCH VEHICLE BY PLATE WITH GEMINI ====================
-  searchVehicleByPlateGemini: async (plate: string): Promise<{
-    name: string;
-    model: string;
-    year: string;
-    success: boolean;
-    message?: string;
-    imageUrl?: string;
-  }> => {
-    const cleanPlate = plate.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  async searchVehicleByPlateGemini(plate: string): Promise<{
+  name: string;
+  model: string;
+  year: string;
+  imageUrl?: string;
+  success: boolean;
+  message?: string;
+}> {
+  const prompt = `
+    Analise a placa brasileira "${plate}" e retorne APENAS um JSON válido.
 
-    if (cleanPlate.length < 7) {
-      return { success: false, message: "Placa inválida", name: "", model: "", year: "" };
+    Exemplo de resposta esperada:
+    {
+      "name": "Honda",
+      "model": "Fit LX 1.4 16V",
+      "year": "2003/2004",
+      "imageUrl": "https://... (opcional)",
+      "success": true
     }
 
-    const prompt = `
-      Você é um especialista em veículos brasileiros. 
-      Consulte a placa "${cleanPlate}" e retorne APENAS um JSON válido com os dados do veículo.
+    Se não conseguir identificar, use:
+    { "success": false, "message": "Placa não encontrada" }
+  `;
 
-      Formato obrigatório:
-      {
-        "name": "Marca (ex: Honda, Fiat, Volkswagen)",
-        "model": "Modelo completo (ex: Fit LX 1.4 16V)",
-        "year": "Ano/Ano (ex: 2003/2004)",
-        "imageUrl": "link de uma foto oficial ou propaganda da época (se possível)",
-        "success": true
-      }
+  try {
+    const response = await this.generateContent(prompt);
+    
+    // Limpeza agressiva do JSON
+    let cleanResponse = response
+      .replace(/```json|```/g, '')
+      .replace(/[\u0000-\u001F\u007F-\u009F]/g, '')
+      .trim();
 
-      Se não conseguir dados confiáveis, retorne:
-      { "success": false, "message": "Placa não encontrada ou sem dados disponíveis" }
-    `;
+    const data = JSON.parse(cleanResponse);
 
-    try {
-      const ai = geminiService.getAI();
-      const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
-        contents: prompt,
-        config: {
-          tools: [{ googleSearch: { searchTypes: { webSearch: {} } } }]
-        }
-      });
-
-      // Limpeza do JSON
-      let jsonStr = (response.text || response.data || '').replace(/```json|```/g, '').trim();
-      const data = JSON.parse(jsonStr);
-
-      return {
-        name: data.name || '',
-        model: data.model || '',
-        year: data.year || '',
-        imageUrl: data.imageUrl || undefined,
-        success: data.success !== false
-      };
-
-    } catch (error) {
-      console.error("Erro na consulta por placa:", error);
-      return {
-        success: false,
-        message: "Não foi possível consultar esta placa no momento.",
-        name: "",
-        model: "",
-        year: ""
-      };
-    }
-  },
+    return {
+      name: data.name || '',
+      model: data.model || '',
+      year: data.year || '',
+      imageUrl: data.imageUrl,
+      success: data.success !== false,
+      message: data.message
+    };
+  } catch (error) {
+    console.error("Gemini Plate Error:", error);
+    return {
+      success: false,
+      message: "Não foi possível consultar esta placa no momento.",
+      name: "",
+      model: "",
+      year: ""
+    };
+  }
+},
 
   // ==================== ESTIMATE PART PRICE ====================
   estimatePartPrice: async (partName: string, vehicleModel: string): Promise<{ 

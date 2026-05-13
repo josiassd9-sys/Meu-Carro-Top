@@ -599,62 +599,40 @@ export default function App() {
   };
 
   const searchVehicleByPlate = async () => {
-    const plate = newVehicle.plate?.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (!plate || plate.length !== 7) {
-      alert('Digite uma placa completa no formato MERCOSUL (7 caracteres).');
-      return;
+  const plate = newVehicle.plate?.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  
+  if (!plate || plate.length !== 7) {
+    alert('Digite uma placa completa com 7 caracteres (ex: DIX1355)');
+    return;
+  }
+
+  setIsSearchingPlate(true);
+  try {
+    console.log(`🔍 Buscando placa: ${plate}`);
+
+    const result = await geminiService.searchVehicleByPlateGemini(plate);
+    
+    if (result.success && result.name) {
+      setNewVehicle(prev => ({
+        ...prev,
+        name: result.name,
+        model: result.model,
+        year: result.year,
+        imageUrl: result.imageUrl || prev.imageUrl,
+        plate
+      }));
+
+      alert(`✅ Sucesso!\n${result.name} ${result.model} ${result.year}`);
+    } else {
+      alert(result.message || "Não foi possível identificar esta placa.\n\nTente outra ou preencha manualmente.");
     }
-
-    setIsSearchingPlate(true);
-    try {
-      // Primeiro tenta APIs externas se configuradas
-      if (data.settings?.plateApiKey || data.settings?.plateApiHost) {
-        const result = await geminiService.searchVehicleByPlate(
-          plate,
-          data.settings?.plateApiKey,
-          data.settings?.apiBrasilDeviceToken,
-          data.settings?.plateApiHost
-        );
-        if (result.success) {
-          setNewVehicle(prev => ({
-            ...prev,
-            name: result.name || prev.name,
-            model: result.model || prev.model,
-            year: result.year || prev.year,
-            imageUrl: result.imageUrl || prev.imageUrl,
-            brandLogoUrl: result.brandLogoUrl || prev.brandLogoUrl,
-            plate
-          }));
-
-          alert(`✅ Veículo identificado!\n${result.name} ${result.model} ${result.year}`);
-          setIsSearchingPlate(false);
-          return;
-        }
-      }
-
-      // Fallback para Gemini
-      const geminiResult = await geminiService.searchVehicleByPlateGemini(plate);
-      if (geminiResult.success) {
-        setNewVehicle(prev => ({
-          ...prev,
-          name: geminiResult.name || prev.name,
-          model: geminiResult.model || prev.model,
-          year: geminiResult.year || prev.year,
-          imageUrl: geminiResult.imageUrl || prev.imageUrl,
-          plate
-        }));
-
-        alert(`✅ Veículo encontrado via IA!\n${geminiResult.name} ${geminiResult.model} ${geminiResult.year}`);
-      } else {
-        alert(geminiResult.message || 'Placa não encontrada.');
-      }
-    } catch (err) {
-      console.error('Erro na consulta de placa:', err);
-      alert('Erro ao consultar placa. Tente novamente.');
-    } finally {
-      setIsSearchingPlate(false);
-    }
-  };
+  } catch (err) {
+    console.error('Erro geral na busca de placa:', err);
+    alert('Erro ao consultar placa. Verifique sua chave Gemini.');
+  } finally {
+    setIsSearchingPlate(false);
+  }
+};
 
   const searchVehicleByWeb = async () => {
     const plate = newVehicle.plate?.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -2118,202 +2096,152 @@ ${selectedVehicle.parts.map(p => `- ${p.name}: ${p.brand || 'N/A'}`).join('\n')}
       </div>
 
       {/* MODAL: Add/Edit Vehicle */}
-      <AnimatePresence>
-        {(isAddingVehicle || isEditingVehicle) && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <motion.div 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => {
-                setIsAddingVehicle(false);
-                setIsEditingVehicle(false);
-              }}
-              className="absolute inset-0 bg-brand-primary/40 backdrop-blur-md"
-            ></motion.div>
-            <motion.div 
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              className="relative bg-white rounded p-6 w-full max-w-md shadow-2xl overflow-y-auto max-h-[95vh]"
-            >
-              <h2 className="text-xl font-bold mb-4 tracking-tighter uppercase italic">{isEditingVehicle ? 'Editar Veículo' : 'Novo Veículo'}</h2>
-              
-              <div className="flex flex-col items-center mb-6 gap-0">
-                <div 
-                  onClick={() => vehicleImageInputRef.current?.click()}
-                  className="relative group cursor-pointer w-full flex justify-center"
-                >
-                  <VehicleImage 
-                    src={newVehicle.imageUrl} 
-                    alt="Upload" 
-                    className="aspect-video w-full max-w-[320px] rounded-xl shadow-lg ring-4 ring-gray-50 object-cover"
-                  />
-                  <div className="absolute inset-x-auto w-full max-w-[320px] inset-0 bg-black/40 rounded-xl opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white transition-opacity">
-                    <Upload size={24} className="mb-1" />
-                    <span className="text-[10px] font-bold uppercase tracking-widest">Foto do Carro</span>
-                  </div>
-                </div>
-                <p className="text-[9px] text-gray-400 font-bold uppercase tracking-widest mt-2 italic">Toque para mudar a foto</p>
-              </div>
+<AnimatePresence>
+  {(isAddingVehicle || isEditingVehicle) && (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <motion.div 
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        onClick={() => {
+          setIsAddingVehicle(false);
+          setIsEditingVehicle(false);
+        }}
+        className="absolute inset-0 bg-brand-primary/40 backdrop-blur-md"
+      />
 
-              <div className="space-y-3 mb-6">
-                <div className="flex items-end gap-3">
-                  <div className="flex-1">
-                    <label className="text-xs font-bold text-gray-400 uppercase ml-1 block mb-1">Marca / Nome</label>
-                    <input 
-                      type="text" 
-                      placeholder="Ex: Fiat Strada"
-                      className="w-full bg-gray-50 border-0 rounded-xl p-4 focus:ring-2 focus:ring-brand-accent transition-all font-bold"
-                      value={newVehicle.name}
-                      onChange={(e) => setNewVehicle({...newVehicle, name: e.target.value})}
-                    />
-                  </div>
-                  <div 
-                    onClick={() => brandLogoInputRef.current?.click()}
-                    className="relative group cursor-pointer shrink-0"
-                  >
-                    <BrandLogo 
-                      vehicleName={newVehicle.name} 
-                      brandLogoUrl={newVehicle.brandLogoUrl}
-                      className="w-14 h-14 rounded-xl shadow-md border-2 border-white ring-2 ring-gray-100 ring-offset-2" 
-                    />
-                    <div className="absolute inset-0 bg-brand-primary/60 rounded-xl opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity">
-                      <Upload size={14} />
-                    </div>
-                  </div>
-                </div>
+      <motion.div 
+        initial={{ scale: 0.9, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        exit={{ scale: 0.9, opacity: 0 }}
+        className="relative bg-white rounded-3xl p-8 w-full max-w-lg shadow-2xl overflow-y-auto max-h-[95vh]"
+      >
+        <h2 className="text-2xl font-bold mb-6 tracking-tighter uppercase italic">
+          {isEditingVehicle ? 'Editar Veículo' : 'Novo Veículo'}
+        </h2>
 
-                <div className="flex gap-3">
-                  <div className="flex-1">
-                    <label className="text-xs font-bold text-gray-400 uppercase ml-1 block mb-1">Placa (Mercosul)</label>
-                    <input
-                      type="text"
-                      placeholder="ABC1D23"
-                      maxLength={7}
-                      className="w-full bg-gray-50 border-0 rounded-xl p-4 font-mono uppercase tracking-[3px] text-lg font-bold focus:ring-2 focus:ring-brand-accent"
-                      value={newVehicle.plate || ''}
-                      onChange={(e) => setNewVehicle(prev => ({
-                        ...prev,
-                        plate: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '')
-                      }))}
-                    />
-                  </div>
-                  <div className="flex gap-2 self-end">
-                    <button
-                      onClick={searchVehicleByPlate}
-                      disabled={isSearchingPlate || !newVehicle.plate || newVehicle.plate.length !== 7}
-                      className="px-6 py-4 bg-gradient-to-r from-brand-accent to-orange-600 text-white font-bold rounded-xl hover:brightness-110 transition-all flex items-center gap-2 shadow-lg disabled:opacity-50"
-                      title="Busca via SINESP, APi Brasil ou Gemini"
-                    >
-                      {isSearchingPlate ? (
-                        <Settings className="animate-spin" size={20} />
-                      ) : (
-                        <Search size={20} />
-                      )}
-                      Buscar
-                    </button>
-                    <button
-                      onClick={searchVehicleByWeb}
-                      disabled={isSearchingPlate || !newVehicle.plate || newVehicle.plate.length !== 7}
-                      className="px-4 py-4 bg-blue-600 text-white font-bold rounded-xl hover:brightness-110 transition-all flex items-center gap-2 shadow-lg disabled:opacity-50"
-                      title="Buscar em sites públicos como Detetive Veicular"
-                    >
-                      {isSearchingPlate ? (
-                        <Settings className="animate-spin" size={20} />
-                      ) : (
-                        <Globe size={20} />
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-gray-400 uppercase ml-1">Versão / Modelo</label>
-                  <input 
-                    type="text" 
-                    placeholder="Ex: Adventure CD 1.8"
-                    className="w-full bg-gray-50 border-0 rounded-xl p-4 focus:ring-2 focus:ring-brand-accent transition-all"
-                    value={newVehicle.model}
-                    onChange={(e) => setNewVehicle({...newVehicle, model: e.target.value})}
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="text-xs font-bold text-gray-400 uppercase ml-1">Ano</label>
-                    <input 
-                      type="text" 
-                      placeholder="Ex: 2014/15"
-                      className="w-full bg-gray-50 border-0 rounded-xl p-4 focus:ring-2 focus:ring-brand-accent transition-all"
-                      value={newVehicle.year}
-                      onChange={(e) => setNewVehicle({...newVehicle, year: e.target.value})}
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-bold text-gray-400 uppercase ml-1">Odômetro (km)</label>
-                    <input 
-                      type="number" 
-                      placeholder="0"
-                      className="w-full bg-gray-50 border-0 rounded-xl p-4 focus:ring-2 focus:ring-brand-accent transition-all font-mono"
-                      value={newVehicle.mileage}
-                      onChange={(e) => setNewVehicle({...newVehicle, mileage: e.target.value === '' ? 0 : Number(e.target.value)})}
-                    />
-                  </div>
-                </div>
-                
-                <div className="pt-2">
-                  <label className="text-xs font-bold text-gray-400 uppercase ml-1 block mb-1">Links Externos (Opcional)</label>
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2">
-                       <input 
-                        type="text" 
-                        placeholder="Link da Foto..."
-                        className="flex-1 bg-gray-50 border-0 rounded-xl p-3 focus:ring-2 focus:ring-brand-accent transition-all text-xs"
-                        value={newVehicle.imageUrl}
-                        onChange={(e) => setNewVehicle({...newVehicle, imageUrl: e.target.value})}
-                      />
-                      <button 
-                        onClick={searchImage}
-                        disabled={isSearchingImage || !newVehicle.name || !newVehicle.model}
-                        className="flex items-center gap-2 px-5 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl font-bold hover:brightness-110 transition-all disabled:opacity-50"
-                        title="Buscar Foto Oficial da Época"
-                      >
-                        {isSearchingImage ? <Settings className="animate-spin" size={16} /> : <Camera size={16} />}
-                        Buscar Foto Oficial
-                      </button>
-                    </div>
-                    <input 
-                      type="text" 
-                      placeholder="Link do Logo..."
-                      className="w-full bg-gray-50 border-0 rounded-xl p-3 focus:ring-2 focus:ring-brand-accent transition-all text-xs"
-                      value={newVehicle.brandLogoUrl}
-                      onChange={(e) => setNewVehicle({...newVehicle, brandLogoUrl: e.target.value})}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex gap-3 pt-4 border-t border-gray-100">
-                <button 
-                  onClick={() => {
-                    setIsAddingVehicle(false);
-                    setIsEditingVehicle(false);
-                  }}
-                  className="flex-1 py-4 text-gray-500 font-bold hover:bg-gray-50 rounded-xl transition-all"
-                >
-                  Cancelar
-                </button>
-                <button 
-                  onClick={isEditingVehicle ? updateVehicle : addVehicle}
-                  className="flex-2 py-4 bg-brand-primary text-white font-bold rounded-xl hover:bg-brand-accent transition-all shadow-lg"
-                >
-                  Confirmar
-                </button>
-              </div>
-            </motion.div>
+        {/* Imagem do Veículo */}
+        <div className="flex flex-col items-center mb-6">
+          <div onClick={() => vehicleImageInputRef.current?.click()} className="relative group cursor-pointer">
+            <VehicleImage 
+              src={newVehicle.imageUrl} 
+              alt="Veículo" 
+              className="aspect-video w-full max-w-[340px] rounded-2xl shadow-xl object-cover" 
+            />
+            <div className="absolute inset-0 bg-black/40 rounded-2xl opacity-0 group-hover:opacity-100 flex items-center justify-center text-white">
+              <Upload size={28} />
+            </div>
           </div>
-        )}
-      </AnimatePresence>
+        </div>
+
+        <div className="space-y-5">
+          {/* === BUSCA POR PLACA === */}
+          <div>
+            <label className="text-xs font-bold text-gray-400 uppercase ml-1 block mb-1">Placa</label>
+            <div className="flex gap-3">
+              <input
+                type="text"
+                placeholder="ABC1D23"
+                maxLength={7}
+                className="flex-1 bg-gray-50 border-0 rounded-2xl p-4 font-mono uppercase tracking-[3px] text-xl font-bold focus:ring-2 focus:ring-brand-accent"
+                value={newVehicle.plate || ''}
+                onChange={(e) => setNewVehicle(prev => ({
+                  ...prev,
+                  plate: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '')
+                }))}
+              />
+              <button
+                onClick={searchVehicleByPlate}
+                disabled={isSearchingPlate || !newVehicle.plate || newVehicle.plate.length !== 7}
+                className="px-8 py-4 bg-brand-accent text-white font-bold rounded-2xl hover:bg-orange-600 transition-all flex items-center gap-2 disabled:opacity-50"
+              >
+                {isSearchingPlate ? <Settings className="animate-spin" size={22} /> : <Search size={22} />}
+                Buscar
+              </button>
+            </div>
+            <p className="text-[10px] text-gray-400 mt-1">Tenta SINESP → API Brasil → Gemini IA</p>
+          </div>
+
+          {/* Marca e Modelo */}
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="text-xs font-bold text-gray-400 uppercase ml-1 block mb-1">Marca</label>
+              <input 
+                type="text" 
+                placeholder="Ex: Honda"
+                className="w-full bg-gray-50 border-0 rounded-2xl p-4 focus:ring-2 focus:ring-brand-accent font-bold"
+                value={newVehicle.name}
+                onChange={(e) => setNewVehicle({...newVehicle, name: e.target.value})}
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-gray-400 uppercase ml-1 block mb-1">Modelo</label>
+              <input 
+                type="text" 
+                placeholder="Ex: Fit LX 1.4"
+                className="w-full bg-gray-50 border-0 rounded-2xl p-4 focus:ring-2 focus:ring-brand-accent"
+                value={newVehicle.model}
+                onChange={(e) => setNewVehicle({...newVehicle, model: e.target.value})}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="text-xs font-bold text-gray-400 uppercase ml-1 block mb-1">Ano</label>
+              <input 
+                type="text" 
+                placeholder="Ex: 2003/2004"
+                className="w-full bg-gray-50 border-0 rounded-2xl p-4 focus:ring-2 focus:ring-brand-accent"
+                value={newVehicle.year}
+                onChange={(e) => setNewVehicle({...newVehicle, year: e.target.value})}
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-gray-400 uppercase ml-1 block mb-1">Quilometragem</label>
+              <input 
+                type="number" 
+                placeholder="0"
+                className="w-full bg-gray-50 border-0 rounded-2xl p-4 font-mono"
+                value={newVehicle.mileage}
+                onChange={(e) => setNewVehicle({...newVehicle, mileage: e.target.value === '' ? 0 : Number(e.target.value)})}
+              />
+            </div>
+          </div>
+
+          {/* Botão de Foto Oficial */}
+          <button 
+            onClick={searchImage}
+            disabled={isSearchingImage || !newVehicle.name || !newVehicle.model}
+            className="w-full py-4 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold rounded-2xl flex items-center justify-center gap-2 hover:brightness-110 transition-all disabled:opacity-50"
+          >
+            {isSearchingImage ? <Settings className="animate-spin" /> : <Camera size={20} />}
+            Buscar Foto Oficial da Época
+          </button>
+        </div>
+
+        <div className="flex gap-3 pt-8 border-t border-gray-100 mt-6">
+          <button 
+            onClick={() => {
+              setIsAddingVehicle(false);
+              setIsEditingVehicle(false);
+            }}
+            className="flex-1 py-4 text-gray-500 font-bold hover:bg-gray-50 rounded-2xl transition-all"
+          >
+            Cancelar
+          </button>
+          <button 
+            onClick={isEditingVehicle ? updateVehicle : addVehicle}
+            className="flex-1 py-4 bg-brand-primary text-white font-bold rounded-2xl hover:bg-brand-accent transition-all shadow-lg"
+          >
+            {isEditingVehicle ? 'Salvar Alterações' : 'Adicionar Veículo'}
+          </button>
+        </div>
+      </motion.div>
+    </div>
+  )}
+</AnimatePresence>
+
 
       {/* MODAL: Add Service */}
       <AnimatePresence>
