@@ -1,8 +1,33 @@
+# Dependências
 node_modules/
-build/
 dist/
-coverage/
-.DS_Store
+build/
+
+# Ambiente
+.env
+.env.local
+.env*.local
+
+# Android / Capacitor
+android/build/
+android/app/build/
+android/.gradle/
+android/captures/
+android/local.properties
+android/.idea/
+
+# Cache e Logs
 *.log
-.env*
-!.env.example
+logs/
+grok_logs.csv
+*.csv
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Sistema Operacional
+.DS_Store
+Thumbs.db
